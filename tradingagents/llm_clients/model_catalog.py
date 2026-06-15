@@ -194,6 +194,21 @@ MODEL_OPTIONS: ProviderModeOptions = {
     "nvidia": _CUSTOM_ONLY,
     # Bedrock model IDs / cross-region inference profile IDs are user-specified.
     "bedrock": _CUSTOM_ONLY,
+    # BlueClaw — hosted inference cloud (OpenAI-compatible endpoint).
+    # Model IDs are specified by the user from the BlueClaw catalog.
+    "blueclaw": {
+        "quick": [
+            ("Qwen/Qwen3.6-35B-A3B-FP8 - Fast Qwen3.6 MoE", "Qwen/Qwen3.6-35B-A3B-FP8"),
+            ("Qwen3-Coder-30B-A3B-Instruct - Coding-optimized", "Qwen3-Coder-30B-A3B-Instruct"),
+            ("Qwen3.6-27B - Dense Qwen3.6", "Qwen3.6-27B"),
+            ("Custom model ID", "custom"),
+        ],
+        "deep": [
+            ("Qwen/Qwen3.6-35B-A3B-FP8 - Fast Qwen3.6 MoE", "Qwen/Qwen3.6-35B-A3B-FP8"),
+            ("Qwen3.6-27B - Dense Qwen3.6", "Qwen3.6-27B"),
+            ("Custom model ID", "custom"),
+        ],
+    },
 }
 
 

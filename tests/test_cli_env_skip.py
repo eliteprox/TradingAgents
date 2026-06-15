@@ -81,6 +81,53 @@ class TestCliSkipsPromptsFromEnv(unittest.TestCase):
         self.assertEqual(sel["deep_thinker"], "kimi-k2.5")
         self.assertEqual(sel["output_language"], "Japanese")
 
+    def test_env_config_skips_run_setup_prompts(self):
+        import cli.main as m
+
+        env = {
+            "TRADINGAGENTS_TICKER": "LPT-USD",
+            "TRADINGAGENTS_ANALYSIS_DATE": "2026-06-14",
+            "TRADINGAGENTS_ANALYSTS": "market,social,news",
+            "TRADINGAGENTS_MAX_DEBATE_ROUNDS": "3",
+            "TRADINGAGENTS_LLM_PROVIDER": "anthropic",
+            "TRADINGAGENTS_DEEP_THINK_LLM": "claude-opus-4-8",
+            "TRADINGAGENTS_QUICK_THINK_LLM": "claude-sonnet-4-6",
+            "TRADINGAGENTS_ANTHROPIC_EFFORT": "high",
+        }
+        fake_cfg = dict(m.DEFAULT_CONFIG)
+        fake_cfg.update({
+            "llm_provider": "anthropic",
+            "quick_think_llm": "claude-sonnet-4-6",
+            "deep_think_llm": "claude-opus-4-8",
+            "max_debate_rounds": 3,
+            "anthropic_effort": "high",
+        })
+
+        with mock.patch.dict(os.environ, env, clear=False), \
+             mock.patch.object(m, "DEFAULT_CONFIG", fake_cfg), \
+             mock.patch.object(m, "fetch_announcements", return_value=None), \
+             mock.patch.object(m, "display_announcements"), \
+             mock.patch.object(m, "get_ticker") as prompt_ticker, \
+             mock.patch.object(m, "get_analysis_date") as prompt_date, \
+             mock.patch.object(m, "select_analysts") as prompt_analysts, \
+             mock.patch.object(m, "select_research_depth") as prompt_depth, \
+             mock.patch.object(m, "ensure_api_key"):
+            sel = m.get_user_selections()
+
+        prompt_ticker.assert_not_called()
+        prompt_date.assert_not_called()
+        prompt_analysts.assert_not_called()
+        prompt_depth.assert_not_called()
+
+        self.assertEqual(sel["ticker"], "LPT-USD")
+        self.assertEqual(sel["analysis_date"], "2026-06-14")
+        self.assertEqual(
+            {analyst.value for analyst in sel["analysts"]},
+            {"market", "social", "news"},
+        )
+        self.assertEqual(sel["research_depth"], 3)
+        self.assertEqual(sel["anthropic_effort"], "high")
+
 
 if __name__ == "__main__":
     unittest.main()

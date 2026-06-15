@@ -36,12 +36,18 @@ def test_string_overrides(monkeypatch):
         TRADINGAGENTS_QUICK_THINK_LLM="gemini-3-flash-preview",
         TRADINGAGENTS_LLM_BACKEND_URL="https://example.invalid/v1",
         TRADINGAGENTS_OUTPUT_LANGUAGE="Chinese",
+        TRADINGAGENTS_ANTHROPIC_EFFORT="high",
+        TRADINGAGENTS_OPENAI_REASONING_EFFORT="medium",
+        TRADINGAGENTS_GOOGLE_THINKING_LEVEL="minimal",
     )
     assert dc.DEFAULT_CONFIG["llm_provider"] == "google"
     assert dc.DEFAULT_CONFIG["deep_think_llm"] == "gemini-3-pro-preview"
     assert dc.DEFAULT_CONFIG["quick_think_llm"] == "gemini-3-flash-preview"
     assert dc.DEFAULT_CONFIG["backend_url"] == "https://example.invalid/v1"
     assert dc.DEFAULT_CONFIG["output_language"] == "Chinese"
+    assert dc.DEFAULT_CONFIG["anthropic_effort"] == "high"
+    assert dc.DEFAULT_CONFIG["openai_reasoning_effort"] == "medium"
+    assert dc.DEFAULT_CONFIG["google_thinking_level"] == "minimal"
 
 
 def test_int_coercion(monkeypatch):

@@ -34,6 +34,36 @@ def is_valid_ticker_input(value: str) -> bool:
     return not v or (all(ch.isalnum() or ch in "._-^=" for ch in v) and len(v) <= 32)
 
 
+def parse_analysts_from_env(
+    raw: str, asset_type: AssetType = AssetType.STOCK
+) -> list[AnalystType]:
+    """Parse a comma-separated analyst list from TRADINGAGENTS_ANALYSTS."""
+    by_key = {analyst.value: analyst for analyst in AnalystType}
+    keys = [part.strip().lower() for part in raw.split(",") if part.strip()]
+    if not keys:
+        raise ValueError(
+            "TRADINGAGENTS_ANALYSTS must list at least one analyst "
+            f"(e.g. market,social,news). Valid values: {', '.join(by_key)}"
+        )
+
+    analysts: list[AnalystType] = []
+    for key in keys:
+        if key not in by_key:
+            raise ValueError(
+                f"Unknown analyst {key!r} in TRADINGAGENTS_ANALYSTS. "
+                f"Valid values: {', '.join(by_key)}"
+            )
+        analysts.append(by_key[key])
+
+    analysts = filter_analysts_for_asset_type(analysts, asset_type)
+    if not analysts:
+        raise ValueError(
+            "TRADINGAGENTS_ANALYSTS left no analysts after filtering for "
+            f"{asset_type.value} assets (fundamentals is stock-only)."
+        )
+    return analysts
+
+
 def get_ticker() -> str:
     """Prompt the user to enter a ticker symbol, preserving exchange suffixes.
 
@@ -359,6 +389,7 @@ def _llm_provider_table() -> list[tuple[str, str, str | None]]:
         ("Kimi (Moonshot)", "kimi", "https://api.moonshot.ai/v1"),
         ("Groq", "groq", "https://api.groq.com/openai/v1"),
         ("NVIDIA NIM", "nvidia", "https://integrate.api.nvidia.com/v1"),
+        ("BlueClaw", "blueclaw", "https://openai.blueclaw.network/v1"),
         ("Azure OpenAI", "azure", None),
         ("Amazon Bedrock", "bedrock", None),
         ("Ollama", "ollama", ollama_url),

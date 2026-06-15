@@ -198,6 +198,9 @@ OPENAI_COMPATIBLE_PROVIDERS: dict[str, ProviderSpec] = {
                                key_optional=True, placeholder_key="ollama"),
     # Generic endpoint: user supplies base_url; key optional (keyless local).
     "openai_compatible": ProviderSpec(require_base_url=True, key_optional=True),
+    # BlueClaw — self-hosted inference cloud; models use the OpenAI chat wire format.
+    # Model IDs are user-specified from the hosted catalog (model ID is passed as-is).
+    "blueclaw": ProviderSpec(base_url="https://openai.blueclaw.network/v1"),
 }
 
 

@@ -32,6 +32,8 @@ from cli.utils import (
     detect_asset_type,
     ensure_api_key,
     get_ticker,
+    normalize_ticker_symbol,
+    parse_analysts_from_env,
     prompt_openai_compatible_url,
     resolve_backend_url,
     select_analysts,
@@ -246,6 +248,19 @@ class MessageBuffer:
 
 
 message_buffer = MessageBuffer()
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("true", "1", "yes", "on")
+
+
+def _validate_analysis_date(date_str: str) -> str:
+    """Validate YYYY-MM-DD and ensure it is not in the future."""
+    analysis_date = datetime.datetime.strptime(date_str, "%Y-%m-%d")
+    if analysis_date.date() > datetime.datetime.now().date():
+        console.print("[red]Error: Analysis date cannot be in the future[/red]")
+        raise typer.Exit(1)
+    return date_str
 
 
 def create_layout():
@@ -517,15 +532,22 @@ def get_user_selections():
             box_content += f"\n[dim]Default: {default}[/dim]"
         return Panel(box_content, border_style="blue", padding=(1, 2))
 
-    # Step 1: Ticker symbol
-    console.print(
-        create_question_box(
-            "Step 1: Ticker Symbol",
-            "Enter the ticker, with exchange suffix when needed (e.g. SPY, 0700.HK, BTC-USD)",
-            "SPY",
+    # Step 1: Ticker symbol (skipped when set via TRADINGAGENTS_TICKER)
+    ticker_from_env = os.environ.get("TRADINGAGENTS_TICKER")
+    if ticker_from_env:
+        selected_ticker = normalize_ticker_symbol(ticker_from_env)
+        console.print(
+            f"[green]✓ Ticker from environment:[/green] {selected_ticker}"
         )
-    )
-    selected_ticker = get_ticker()
+    else:
+        console.print(
+            create_question_box(
+                "Step 1: Ticker Symbol",
+                "Enter the ticker, with exchange suffix when needed (e.g. SPY, 0700.HK, BTC-USD)",
+                "SPY",
+            )
+        )
+        selected_ticker = get_ticker()
     asset_type = detect_asset_type(selected_ticker)
     # Only announce when it's not the default stock path, to avoid printing
     # "stock" on every run.
@@ -534,16 +556,30 @@ def get_user_selections():
             f"[green]Detected asset type:[/green] {asset_type.value}"
         )
 
-    # Step 2: Analysis date
+    # Step 2: Analysis date (skipped when set via TRADINGAGENTS_ANALYSIS_DATE)
     default_date = datetime.datetime.now().strftime("%Y-%m-%d")
-    console.print(
-        create_question_box(
-            "Step 2: Analysis Date",
-            "Enter the analysis date (YYYY-MM-DD)",
-            default_date,
+    date_from_env = os.environ.get("TRADINGAGENTS_ANALYSIS_DATE")
+    if date_from_env:
+        analysis_date = date_from_env.strip()
+        try:
+            analysis_date = _validate_analysis_date(analysis_date)
+        except ValueError:
+            console.print(
+                "[red]Error: TRADINGAGENTS_ANALYSIS_DATE must be YYYY-MM-DD[/red]"
+            )
+            raise typer.Exit(1)
+        console.print(
+            f"[green]✓ Analysis date from environment:[/green] {analysis_date}"
         )
-    )
-    analysis_date = get_analysis_date()
+    else:
+        console.print(
+            create_question_box(
+                "Step 2: Analysis Date",
+                "Enter the analysis date (YYYY-MM-DD)",
+                default_date,
+            )
+        )
+        analysis_date = get_analysis_date()
 
     # Step 3: Output language (skipped when set via TRADINGAGENTS_OUTPUT_LANGUAGE)
     if os.environ.get("TRADINGAGENTS_OUTPUT_LANGUAGE"):
@@ -560,24 +596,42 @@ def get_user_selections():
         )
         output_language = ask_output_language()
 
-    # Step 4: Select analysts
-    console.print(
-        create_question_box(
-            "Step 4: Analysts Team", "Select your LLM analyst agents for the analysis"
+    # Step 4: Select analysts (skipped when set via TRADINGAGENTS_ANALYSTS)
+    analysts_from_env = os.environ.get("TRADINGAGENTS_ANALYSTS")
+    if analysts_from_env:
+        try:
+            selected_analysts = parse_analysts_from_env(analysts_from_env, asset_type)
+        except ValueError as exc:
+            console.print(f"[red]Error: {exc}[/red]")
+            raise typer.Exit(1)
+        console.print(
+            "[green]✓ Analysts from environment:[/green] "
+            f"{', '.join(analyst.value for analyst in selected_analysts)}"
         )
-    )
-    selected_analysts = select_analysts(asset_type)
-    console.print(
-        f"[green]Selected analysts:[/green] {', '.join(analyst.value for analyst in selected_analysts)}"
-    )
+    else:
+        console.print(
+            create_question_box(
+                "Step 4: Analysts Team", "Select your LLM analyst agents for the analysis"
+            )
+        )
+        selected_analysts = select_analysts(asset_type)
+        console.print(
+            f"[green]Selected analysts:[/green] {', '.join(analyst.value for analyst in selected_analysts)}"
+        )
 
-    # Step 5: Research depth
-    console.print(
-        create_question_box(
-            "Step 5: Research Depth", "Select your research depth level"
+    # Step 5: Research depth (skipped when set via TRADINGAGENTS_MAX_DEBATE_ROUNDS)
+    if os.environ.get("TRADINGAGENTS_MAX_DEBATE_ROUNDS"):
+        selected_research_depth = DEFAULT_CONFIG["max_debate_rounds"]
+        console.print(
+            f"[green]✓ Research depth from environment:[/green] {selected_research_depth}"
         )
-    )
-    selected_research_depth = select_research_depth()
+    else:
+        console.print(
+            create_question_box(
+                "Step 5: Research Depth", "Select your research depth level"
+            )
+        )
+        selected_research_depth = select_research_depth()
 
     # Step 6: LLM Provider (skipped when set via TRADINGAGENTS_LLM_PROVIDER).
     # The backend URL comes from TRADINGAGENTS_LLM_BACKEND_URL when set,
@@ -1290,6 +1344,13 @@ def run_analysis(checkpoint: bool = False):
     # Post-analysis prompts (outside Live context for clean interaction)
     console.print("\n[bold cyan]Analysis Complete![/bold cyan]\n")
     console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
+
+    if _env_flag("TRADINGAGENTS_NON_INTERACTIVE"):
+        console.print(
+            "[dim]Non-interactive mode: skipping save/display prompts. "
+            "Reports are under the configured results directory.[/dim]"
+        )
+        return
 
     # Prompt to save report
     save_choice = typer.prompt("Save report?", default="Y").strip().upper()
